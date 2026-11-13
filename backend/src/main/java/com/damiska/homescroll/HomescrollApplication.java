@@ -3,6 +3,7 @@ package com.damiska.homescroll;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -10,6 +11,7 @@ import org.springframework.web.client.RestClient;
 
 @SpringBootApplication
 @RestController
+//@CrossOrigin(origins = "http://localhost:8081")
 public class HomescrollApplication {
 
 	RestClient defaultClient = RestClient.create();
@@ -22,11 +24,12 @@ public class HomescrollApplication {
 	}
 
 	@GetMapping("/pull-rss")
-	public String pullrss(@RequestParam(defaultValue = "World") String name) {
-		ResponseEntity<String> result = defaultClient.get().uri("https://danielmiessler.com/feed.rss")
+	public String pullrss(@RequestParam(defaultValue = "https://danielmiessler.com/feed.rss") String url) {
+		ResponseEntity<String> result = defaultClient.get()
+				.uri(url)
 				.retrieve()
 				.toEntity(String.class);
 
-		return String.format(result.getBody());
+		return result.getBody();
 	}
 }

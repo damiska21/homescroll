@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import Post from "./components/Post";
-import { FeedPost, fetchFeedPosts } from "./modules/rss";
+import { fetchFeedPosts } from "./modules/rss";
 
 export default function Index() {
-  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [feedXml, setFeedXml] = useState("");
 
   useEffect(() => {
-    let mounted = true;
+    let mounted = true; //kontroluje, zda-li je obrazovka stále drawn, kdyby ne tak by to mohlo dělat problémy
 
     void fetchFeedPosts("https://danielmiessler.com/feed.rss")
       .then((data) => {
         if (mounted) {
-          setPosts(data);
+          setFeedXml(data);
         }
       })
       .catch((error) => {
@@ -27,14 +27,7 @@ export default function Index() {
   return (
     <View>
       <Post type="yt" title="něco" desc="popisek" />
-      {posts.map((post) => (
-        <Post
-          key={post.id}
-          type={post.type}
-          title={post.title}
-          desc={post.desc}
-        />
-      ))}
+      <Text>{feedXml}</Text>
     </View>
   );
 }
