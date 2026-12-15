@@ -1,33 +1,31 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { ScrollView } from "react-native";
 import Post from "./components/Post";
-import { fetchFeedPosts } from "./modules/rss";
+import { getDatabase, type RssItem } from "./db/databaseHandler";
 
 export default function Index() {
-  const [feedXml, setFeedXml] = useState("");
+  const [posts, setPosts] = useState<RssItem[]>([]);
 
   useEffect(() => {
-    let mounted = true; //kontroluje, zda-li je obrazovka stále drawn, kdyby ne tak by to mohlo dělat problémy
-
-    void fetchFeedPosts("https://danielmiessler.com/feed.rss")
-      .then((data) => {
-        if (mounted) {
-          setFeedXml(data);
-        }
-      })
-      .catch((error) => {
-        console.error("Failed to load RSS posts", error);
-      });
-
-    return () => {
-      mounted = false;
-    };
+    void getDatabase().then(async (db) => {
+      setPosts(
+        await db.getAllAsync<RssItem>(
+          "SELECT * FROM rssitem ORDER BY pubDate ASC",
+        ),
+      );
+    });
   }, []);
 
   return (
-    <View>
-      <Post type="yt" title="něco" desc="popisek" />
-      <Text>{feedXml}</Text>
-    </View>
+    <ScrollView>
+      {posts.map((post) => (
+        <Post
+          key={post.id}
+          type={post.feedurl?.includes("youtube") ? "yt" : "rss"}
+          title={post.title ?? ""}
+          desc={post.description ?? ""}
+        />
+      ))}
+    </ScrollView>
   );
 }

@@ -1,4 +1,4 @@
-import { parseRssFeed } from 'feedsmith'
+import { storeFeed, type StoreFeedResult } from '../db/handler';
 
 export async function fetchFeedPosts(feedUrl: string): Promise<string> {
   const endpoint = `http://localhost:8080/pull-rss?url=${encodeURIComponent(feedUrl)}`;
@@ -9,11 +9,13 @@ export async function fetchFeedPosts(feedUrl: string): Promise<string> {
       `Backend RSS pull failed: ${response.status} ${response.statusText}`,
     );
   }
-  console.log(response);
-  const xml = await response.text();
-  const feed = parseRssFeed(xml);
-  
-  console.log(feed);
 
   return response.text();
+}
+
+export async function fetchAndStoreFeed(
+  feedUrl: string,
+): Promise<StoreFeedResult> {
+  const feedContent = await fetchFeedPosts(feedUrl);
+  return storeFeed(feedUrl, feedContent);
 }
