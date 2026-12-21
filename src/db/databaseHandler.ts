@@ -1,4 +1,4 @@
-import * as SQLite from 'expo-sqlite';
+import * as SQLite from "expo-sqlite";
 
 export type RssAuthor = {
   id: number;
@@ -15,8 +15,8 @@ export type RssItem = {
   id: number;
   title: string | null;
   description: string | null;
-  imageurl: string | null;
-  guid: string | null;
+  content: string | null;
+  link: string | null;
   pubDate: string | null;
   feedid: number;
 };
@@ -27,18 +27,16 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
   await db.execAsync(`
 PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS rssauthor (id INTEGER PRIMARY KEY NOT NULL, title TEXT, description TEXT, language TEXT, lastBuildDate TEXT, imageurl TEXT, feedurl TEXT UNIQUE, type TEXT);
-CREATE TABLE IF NOT EXISTS rssitem (id INTEGER PRIMARY KEY NOT NULL, title TEXT, description TEXT, imageurl TEXT, guid TEXT, pubDate TEXT, feedid INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rssitem (id INTEGER PRIMARY KEY NOT NULL, title TEXT, description TEXT, content TEXT, link TEXT, pubDate TEXT, feedid INTEGER NOT NULL);
 `);
 }
 
 export function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise) {
-    databasePromise = SQLite.openDatabaseAsync('database').then(
-      async (db) => {
-        await initializeDatabase(db);
-        return db;
-      },
-    );
+    databasePromise = SQLite.openDatabaseAsync("database").then(async (db) => {
+      await initializeDatabase(db);
+      return db;
+    });
   }
 
   return databasePromise;
@@ -50,4 +48,13 @@ export function dropDatabase(): Promise<void> {
 DROP TABLE IF EXISTS rssauthor;
 DROP TABLE IF EXISTS rssitem;
 `);
-  });}
+  });
+}
+
+export function getFeed(id: string) {
+  return getDatabase().then(async (db) => {
+    const sql = db.sql;
+    const result = await sql<RssItem>`SELECT * FROM rssitem WHERE id = ${id}`;
+    return result;
+  });
+}
