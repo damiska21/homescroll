@@ -16,3 +16,6 @@ devenv.local.yaml
 
 # pre-commit
 .pre-commit-config.yaml
+
+.expo/
+.expo/cache/eslint/.cache_1vikhva

@@ -58,3 +58,30 @@ export function getFeed(id: string) {
     return result;
   });
 }
+
+export async function saveFullArticle(
+  id: number,
+  content: string,
+): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync("UPDATE rssitem SET content = ? WHERE id = ?", [
+    content,
+    id,
+  ]);
+}
+
+export function getFeeds() {
+  return getDatabase().then(async (db) => {
+    const result = await db.getAllAsync<RssItem>(
+      "SELECT * FROM rssitem ORDER BY substr(pubDate, 7, 4) DESC, substr(pubDate, 4, 2) DESC, substr(pubDate, 1, 2) DESC",
+    );
+    return result;
+  });
+}
+
+export function getAuthors() {
+  return getDatabase().then(async (db) => {
+    const result = await db.getAllAsync<RssAuthor>("SELECT * FROM rssauthor");
+    return result;
+  });
+}

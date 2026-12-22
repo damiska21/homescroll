@@ -1,42 +1,33 @@
 //import fetch from 'node-fetch';
-import { Platform } from "expo";
+import { fetchRemoteUrl } from "@/modules/network";
 import { parseFeed } from "feedsmith";
-import relt from "reltjs";
 import { type RssAuthor, getDatabase } from "./databaseHandler";
 
-export async function fetchFeed(feedUrl: string): Promise<Response> {
-  console.log(encodeURIComponent(feedUrl));
-  const fetchlink =
-    Platform.OS === "web"
-      ? "http://localhost:8000/rss-feed?url=" + encodeURIComponent(feedUrl)
-      : feedUrl;
-  const response = await fetch(fetchlink);
-  if (!response.ok) {
-    throw new Error(`HTTP error! status: ${response.status}`);
-  }
-  return response;
-}
-
 export async function storeFeed(feedUrl: string) {
-  const response = await fetchFeed(feedUrl);
+  const response = await fetchRemoteUrl(
+    feedUrl,
+    "application/rss+xml, application/xml, text/xml, */*",
+  );
   const xml = await response.text();
-  const { format, feed } = parseFeed(xml);
+  const parsedFeed = parseFeed(xml);
+  if (parsedFeed.format !== "rss") {
+    throw new Error(`Unsupported feed format: ${parsedFeed.format}`);
+  }
+  const { format, feed } = parsedFeed;
   const rssAuthor: RssAuthor = {
     id: -1,
     title: feed.title || null,
     description: feed.description || null,
     language: feed.language || null,
     lastBuildDate: feed.lastBuildDate || null,
-    imageurl: feed.image.url || null,
+    imageurl: feed.image?.url || null,
     feedurl: feed.link || null,
     type: format,
   };
-  console.log(rssAuthor);
   const db = await getDatabase();
 
   await db.runAsync(
-    //or ignore checks if feedurl already exists in db
-    `INSERT OR IGNORE INTO rssauthor (title, description, language, lastBuildDate, imageurl, feedurl) VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT OR IGNORE INTO rssauthor (title, description, language, lastBuildDate, imageurl, feedurl, type) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       rssAuthor.title,
       rssAuthor.description,
@@ -44,42 +35,59 @@ export async function storeFeed(feedUrl: string) {
       rssAuthor.lastBuildDate,
       rssAuthor.imageurl,
       rssAuthor.feedurl,
+      rssAuthor.type,
     ],
   );
 
   const sql = db.sql;
   const result =
     await sql<RssAuthor>`SELECT * FROM rssauthor WHERE feedurl = ${rssAuthor.feedurl}`;
-  console.log("pulled author id: " + result[0].id);
-  const feedId = result[0].id;
-
-  console.log(feed.items[0]);
+  const author = result[0];
+  if (!author) {
+    throw new Error("Could not find the saved feed in the database.");
+  }
+  const feedId = author.id;
 
   if (feedId) {
-    // Insert feed items into the database
-    feed.items.forEach((article) => {
-      db.runAsync(
-        `INSERT OR IGNORE INTO rssitem (title, description, content, link, pubDate, feedid) VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          article.title,
-          article.description,
-          article.content.encoded,
-          article.link,
-          dateTimeAlign(article.pubDate),
-          feedId,
-        ],
-      );
-    });
+    await Promise.all(
+      (feed.items ?? []).map((article) =>
+        db.runAsync(
+          `INSERT OR IGNORE INTO rssitem (title, description, content, link, pubDate, feedid) VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            article.title || null,
+            article.description || null,
+            article.content?.encoded || null,
+            article.link || null,
+            dateTimeAlign(article.pubDate),
+            feedId,
+          ],
+        ),
+      ),
+    );
   }
 
   return { feedId };
 }
 
-function dateTimeAlign(datetime: string) {
-  const options = {
-    date: datetime,
-    timeZone: "Europe/Prague", //dočasně, pak bych asi udělal nějakej setter
-  };
-  const reltDate1 = relt(options);
-  return reltDate1.format("DD-MM-YYYY");
+function dateTimeAlign(datetime: string | undefined): string | null {
+  if (!datetime) {
+    return null;
+  }
+
+  const date = new Date(datetime);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Europe/Prague",
+  }).formatToParts(date);
+  const day = parts.find((part) => part.type === "day")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const year = parts.find((part) => part.type === "year")?.value;
+
+  return day && month && year ? `${day}-${month}-${year}` : null;
 }

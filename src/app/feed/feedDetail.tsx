@@ -1,14 +1,16 @@
 import type { RssItem } from "@/db/databaseHandler";
-import { getFeed } from "@/db/databaseHandler";
+import { getFeed, saveFullArticle } from "@/db/databaseHandler";
+import { fetchFullArticle } from "@/modules/fullArticle";
 import { useLocalSearchParams } from "expo-router";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Linking,
-    ScrollView,
-    Text,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import RenderHTML, { type CustomBlockRenderer } from "react-native-render-html";
 
@@ -155,12 +157,15 @@ export default function FeedDetail() {
   const headingPositions = React.useRef<Record<string, number>>({});
   const [item, setItem] = useState<RssItem | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fullArticleErrorId, setFullArticleErrorId] = useState<number | null>(
+    null,
+  );
+  const [fullArticleAttempt, setFullArticleAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
 
     if (!id) {
-      setLoading(false);
       return () => {
         active = false;
       };
@@ -183,7 +188,44 @@ export default function FeedDetail() {
     };
   }, [id]);
 
+  useEffect(() => {
+    if (!item?.link || item.content) return;
+
+    let active = true;
+
+    void fetchFullArticle(item.link)
+      .then(async (articleHtml) => {
+        if (!articleHtml) {
+          throw new Error("No readable article content was found.");
+        }
+        if (!active) return;
+
+        await saveFullArticle(item.id, articleHtml);
+        if (active) {
+          setItem((currentItem) =>
+            currentItem?.id === item.id
+              ? { ...currentItem, content: articleHtml }
+              : currentItem,
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setFullArticleErrorId(item.id);
+          console.warn("Could not fetch full article", error);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fullArticleAttempt, item?.content, item?.id, item?.link]);
+
   const content = item?.content || item?.description || "";
+  const isLoading = Boolean(id) && loading;
+  const fullArticleLoading =
+    Boolean(item?.link) && !item?.content && fullArticleErrorId !== item?.id;
+  const fullArticleError = Boolean(item) && fullArticleErrorId === item?.id;
 
   const handleAnchorPress = (
     _event: unknown,
@@ -225,7 +267,7 @@ export default function FeedDetail() {
   return (
     <ScrollView ref={scrollViewRef}>
       <View ref={articleViewRef} collapsable={false} style={{ padding: 20 }}>
-        {loading ? (
+        {isLoading ? (
           <ActivityIndicator />
         ) : item ? (
           <>
@@ -233,6 +275,36 @@ export default function FeedDetail() {
               {item.title ?? "Untitled"}
             </Text>
             <Text>{item.pubDate}</Text>
+            {fullArticleLoading ? (
+              <Text>Fetching full article…</Text>
+            ) : fullArticleError ? (
+              <View>
+                <Text>
+                  Could not extract the full article. Showing feed content.
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setFullArticleErrorId(null);
+                    setFullArticleAttempt((count) => count + 1);
+                  }}
+                >
+                  <Text style={{ color: "#2563eb", marginVertical: 8 }}>
+                    Retry full article
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {item.link ? (
+              <Pressable
+                onPress={() => {
+                  if (item.link) void Linking.openURL(item.link);
+                }}
+              >
+                <Text style={{ color: "#2563eb", marginVertical: 8 }}>
+                  Open original article
+                </Text>
+              </Pressable>
+            ) : null}
             {content ? (
               <ArticleAnchorsContext.Provider
                 value={{ articleViewRef, headingPositions }}

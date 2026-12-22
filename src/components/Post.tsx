@@ -41,7 +41,7 @@ export default function Post({
       return;
     }
 
-    router.push({ pathname: "/pages/feedDetail", params: { id: String(id) } });
+    router.push({ pathname: "/feed/feedDetail", params: { id: String(id) } });
   };
 
   return (
